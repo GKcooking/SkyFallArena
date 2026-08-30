@@ -1,0 +1,2106 @@
+<!doctype html>
+
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Skyfall Arena</title>
+
+<style>
+html,body{
+    margin:0;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#111;
+    font-family:Arial;
+    color:white;
+    touch-action:none;
+}
+
+canvas{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+}
+
+#lobby,#end{
+    position:fixed;
+    inset:0;
+    z-index:20;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    background:linear-gradient(#183a62,#07101f);
+}
+
+h1{
+    font-size:48px;
+    margin:0 0 8px;
+}
+
+p{
+    font-size:18px;
+}
+
+.guns{
+    display:flex;
+    gap:12px;
+    flex-wrap:wrap;
+    justify-content:center;
+}
+
+button{
+    background:#222;
+    color:white;
+    border:2px solid white;
+    border-radius:10px;
+    padding:13px 20px;
+    font-size:18px;
+}
+
+button.selected{
+    background:#287be8;
+}
+
+#start{
+    margin-top:20px;
+    background:#16a34a;
+}
+
+#hud{
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:10;
+    pointer-events:none;
+}
+
+#stats{
+    position:absolute;
+    top:15px;
+    left:15px;
+    font-size:19px;
+    text-shadow:2px 2px #000;
+    line-height:1.5;
+}
+
+#msg{
+    position:absolute;
+    top:16%;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:30px;
+    text-align:center;
+    text-shadow:2px 2px #000;
+}
+
+#timer{
+    position:absolute;
+    right:15px;
+    top:15px;
+    color:#ffe66d;
+    font-size:24px;
+    text-shadow:2px 2px #000;
+}
+
+#cross{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:22px;
+    height:22px;
+    transform:translate(-50%,-50%);
+}
+
+#cross:before,
+#cross:after{
+    content:"";
+    position:absolute;
+    background:white;
+    box-shadow:0 0 3px #000;
+}
+
+#cross:before{
+    width:22px;
+    height:2px;
+    top:10px;
+}
+
+#cross:after{
+    width:2px;
+    height:22px;
+    left:10px;
+}
+
+#help{
+    position:absolute;
+    bottom:12px;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:13px;
+    text-shadow:2px 2px #000;
+}
+
+#mobile{
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:12;
+    pointer-events:none;
+}
+
+#joy{
+    position:absolute;
+    left:25px;
+    bottom:30px;
+    width:120px;
+    height:120px;
+    border:3px solid #fff8;
+    border-radius:50%;
+    background:#0004;
+    pointer-events:auto;
+}
+
+#knob{
+    position:absolute;
+    left:36px;
+    top:36px;
+    width:48px;
+    height:48px;
+    border-radius:50%;
+    background:#fff9;
+}
+
+#look{
+    position:absolute;
+    right:0;
+    top:0;
+    width:65%;
+    height:75%;
+    pointer-events:auto;
+}
+
+#fire{
+    position:absolute;
+    right:28px;
+    bottom:38px;
+    width:88px;
+    height:88px;
+    border-radius:50%;
+    background:#e33b3b99;
+    pointer-events:auto;
+}
+
+#end{
+    display:none;
+}
+
+@media(pointer:coarse){
+    #mobile{
+        display:block;
+    }
+
+    #help{
+        display:none;
+    }
+}
+</style>
+
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="lobby">
+
+<h1>SKYFALL ARENA</h1>
+
+<p>Choose your weapon, then drop into the arena.</p>
+
+<div class="guns">
+
+<button class="selected" data-gun="rifle">
+RIFLE<br>
+<small>20 damage • fast</small>
+</button>
+
+<button data-gun="shotgun">
+SHOTGUN<br>
+<small>13 damage • close</small>
+</button>
+
+<button data-gun="smg">
+SMG<br>
+<small>12 damage • very fast</small>
+</button>
+
+</div>
+
+<button id="start">DROP IN</button>
+
+</div>
+
+<div id="hud">
+
+<div id="stats"></div>
+<div id="msg"></div>
+<div id="timer"></div>
+<div id="cross"></div>
+
+<div id="help">
+WASD = move • Mouse = aim • Left click = shoot
+</div>
+
+</div>
+
+<div id="mobile">
+
+<div id="joy">
+<div id="knob"></div>
+</div>
+
+<div id="look"></div>
+
+<button id="fire">FIRE</button>
+
+</div>
+
+<div id="end">
+
+<h1 id="endTitle"></h1>
+
+<p id="endText"></p>
+
+<button onclick="location.reload()">PLAY AGAIN</button>
+
+</div>
+
+<script>
+"use strict";
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W=innerWidth;
+let H=innerHeight;
+
+function resize(){
+    W=innerWidth;
+    H=innerHeight;
+
+    canvas.width=W;
+    canvas.height=H;
+}
+
+addEventListener("resize",resize);
+resize();
+
+
+/* =========================
+   WEAPONS
+========================= */
+
+const guns={
+
+    rifle:{
+        damage:20,
+        rate:180,
+        range:65,
+        spread:.025,
+        pellets:1
+    },
+
+    shotgun:{
+        damage:13,
+        rate:650,
+        range:35,
+        spread:.16,
+        pellets:7
+    },
+
+    smg:{
+        damage:12,
+        rate:85,
+        range:55,
+        spread:.06,
+        pellets:1
+    }
+
+};
+
+
+/* =========================
+   GAME STATE
+========================= */
+
+let gun="rifle";
+
+let started=false;
+let over=false;
+let dropping=true;
+
+let ship=false;
+let shipEnd=0;
+
+let lastShot=0;
+
+let kills=0;
+
+
+/* =========================
+   PLAYER
+========================= */
+
+let player={
+    x:0,
+    z:-20,
+    y:1.7,
+    angle:0,
+    lives:3,
+    fall:0
+};
+
+
+/* =========================
+   BOTS
+========================= */
+
+let bots=[];
+
+
+/* =========================
+   INPUT
+========================= */
+
+let keys={};
+let shooting=false;
+
+let joyX=0;
+let joyY=0;
+
+
+/* =========================
+   ARENA
+========================= */
+
+const arenaSize=70;
+
+const walls=[];
+
+
+/*
+Random buildings/walls
+*/
+
+for(let i=0;i<30;i++){
+
+    let x=(Math.random()-.5)*110;
+    let z=(Math.random()-.5)*110;
+
+    if(Math.hypot(x,z)<15){
+        i--;
+        continue;
+    }
+
+    walls.push({
+        x:x,
+        z:z,
+        w:3+Math.random()*5,
+        h:2+Math.random()*6
+    });
+}
+
+
+/* =========================
+   LOBBY
+========================= */
+
+document.querySelectorAll(".guns button").forEach(button=>{
+
+    button.onclick=()=>{
+
+        document
+        .querySelectorAll(".guns button")
+        .forEach(x=>x.classList.remove("selected"));
+
+        button.classList.add("selected");
+
+        gun=button.dataset.gun;
+    };
+
+});
+
+
+document.getElementById("start").onclick=()=>{
+
+    document.getElementById("lobby").style.display="none";
+
+    document.getElementById("hud").style.display="block";
+
+    started=true;
+
+    createBots();
+
+    player.x=0;
+    player.z=-20;
+
+    player.y=55;
+    player.fall=0;
+
+    say("DROP!");
+
+    if(matchMedia("(pointer:fine)").matches){
+        canvas.requestPointerLock?.();
+    }
+
+};
+
+
+/* =========================
+   KEYBOARD
+========================= */
+
+addEventListener("keydown",e=>{
+    keys[e.code]=true;
+});
+
+addEventListener("keyup",e=>{
+    keys[e.code]=false;
+});
+
+
+/* =========================
+   MOUSE
+========================= */
+
+addEventListener("mousedown",()=>{
+    shooting=true;
+});
+
+addEventListener("mouseup",()=>{
+    shooting=false;
+});
+
+
+addEventListener("mousemove",e=>{
+
+    if(document.pointerLockElement===canvas && !over){
+
+        player.angle+=e.movementX*.0025;
+
+    }
+
+});
+
+
+canvas.onclick=()=>{
+
+    if(started &&
+       !over &&
+       matchMedia("(pointer:fine)").matches){
+
+        canvas.requestPointerLock?.();
+
+    }
+
+};
+
+
+/* =========================
+   MESSAGES
+========================= */
+
+function say(text,time=1600){
+
+    const el=document.getElementById("msg");
+
+    el.textContent=text;
+
+    setTimeout(()=>{
+
+        if(el.textContent===text){
+            el.textContent="";
+        }
+
+    },time);
+
+}
+
+
+/* =========================
+   DISTANCE
+========================= */
+
+function distance(a,b){
+
+    return Math.hypot(
+        a.x-b.x,
+        a.z-b.z
+    );
+
+}
+
+
+/* =========================
+   CREATE BOTS
+========================= */
+
+function createBots(){
+
+    bots=[];
+
+    for(let i=0;i<20;i++){
+
+        let a=i*Math.PI*2/20;
+
+        let r=25+Math.random()*35;
+
+        bots.push({
+
+            x:Math.cos(a)*r,
+            z:Math.sin(a)*r,
+
+            y:50+Math.random()*20,
+
+            angle:Math.random()*Math.PI*2,
+
+            lives:3,
+
+            alive:true,
+
+            speed:2+Math.random()*1.5,
+
+            target:null,
+
+            nextThink:0,
+
+            nextShot:0,
+
+            color:
+                "hsl("+
+                Math.random()*360+
+                ",70%,55%)"
+
+        });
+
+    }
+
+}
+
+
+/* =========================
+   WALL COLLISION
+========================= */
+
+function collides(x,z){
+
+    if(Math.hypot(x,z)>arenaSize-2){
+        return true;
+    }
+
+    for(const w of walls){
+
+        if(
+            Math.abs(x-w.x)<w.w/2+0.7 &&
+            Math.abs(z-w.z)<w.w/2+0.7
+        ){
+
+            return true;
+
+        }
+
+    }
+
+    return false;
+
+}
+
+
+/* =========================
+   LINE OF SIGHT
+========================= */
+
+function blocked(ax,az,bx,bz){
+
+    const dx=bx-ax;
+    const dz=bz-az;
+
+    const len=Math.hypot(dx,dz)||1;
+
+    for(const w of walls){
+
+        const t=
+        ((w.x-ax)*dx+
+         (w.z-az)*dz)/
+        (len*len);
+
+        if(t<=0 || t>=1){
+            continue;
+        }
+
+        const px=ax+dx*t;
+        const pz=az+dz*t;
+
+        if(
+            Math.abs(px-w.x)<w.w/2 &&
+            Math.abs(pz-w.z)<w.w/2
+        ){
+
+            return true;
+
+        }
+
+    }
+
+    return false;
+
+}
+
+
+/* =========================
+   FIND TARGETS
+========================= */
+
+function targetsFor(bot){
+
+    const list=[];
+
+    if(player.lives>0 && !dropping){
+
+        list.push({
+            type:"player",
+            object:player
+        });
+
+    }
+
+    for(const other of bots){
+
+        if(
+            other!==bot &&
+            other.alive
+        ){
+
+            list.push({
+                type:"bot",
+                object:other
+            });
+
+        }
+
+    }
+
+    return list;
+
+}
+
+
+/* =========================
+   PLAYER SHOOTING
+========================= */
+
+function shoot(){
+
+    if(
+        !started ||
+        over ||
+        dropping ||
+        player.lives<=0
+    ){
+        return;
+    }
+
+    const now=performance.now();
+
+    const g=guns[gun];
+
+    if(now-lastShot<g.rate){
+        return;
+    }
+
+    lastShot=now;
+
+    for(let pellet=0;pellet<g.pellets;pellet++){
+
+        let angle=
+            player.angle+
+            (Math.random()-.5)*g.spread;
+
+        let best=null;
+        let bestDistance=g.range;
+
+        for(const bot of bots){
+
+            if(!bot.alive){
+                continue;
+            }
+
+            const dx=bot.x-player.x;
+            const dz=bot.z-player.z;
+
+            const d=Math.hypot(dx,dz);
+
+            if(d>g.range){
+                continue;
+            }
+
+            if(
+                blocked(
+                    player.x,
+                    player.z,
+                    bot.x,
+                    bot.z
+                )
+            ){
+                continue;
+            }
+
+            let targetAngle=Math.atan2(dx,dz);
+
+            let difference=
+                Math.atan2(
+                    Math.sin(targetAngle-angle),
+                    Math.cos(targetAngle-angle)
+                );
+
+            if(
+                Math.abs(difference)<.11 &&
+                d<bestDistance
+            ){
+
+                best=bot;
+                bestDistance=d;
+
+            }
+
+        }
+
+
+        if(best){
+
+            best.lives--;
+
+            if(best.lives<=0){
+
+                best.alive=false;
+
+                kills++;
+
+                say("BOT ELIMINATED");
+
+                checkShip();
+
+            }
+
+        }
+
+    }
+
+}
+
+
+/* =========================
+   BOT SHOOTING
+========================= */
+
+function botAttack(bot){
+
+    if(
+        !bot.alive ||
+        dropping
+    ){
+        return;
+    }
+
+    const now=performance.now();
+
+    if(now<bot.nextShot){
+        return;
+    }
+
+
+    const possible=
+        targetsFor(bot)
+        .filter(t=>
+            distance(bot,t.object)<60 &&
+            !blocked(
+                bot.x,
+                bot.z,
+                t.object.x,
+                t.object.z
+            )
+        );
+
+
+    if(!possible.length){
+        return;
+    }
+
+
+    possible.sort(
+        (a,b)=>
+        distance(bot,a.object)-
+        distance(bot,b.object)
+    );
+
+
+    const target=possible[0];
+
+    const object=target.object;
+
+
+    const desired=
+        Math.atan2(
+            object.x-bot.x,
+            object.z-bot.z
+        );
+
+
+    let difference=
+        Math.atan2(
+            Math.sin(desired-bot.angle),
+            Math.cos(desired-bot.angle)
+        );
+
+
+    bot.angle+=
+        Math.max(
+            -.12,
+            Math.min(.12,difference)
+        );
+
+
+    bot.nextShot=
+        now+
+        400+
+        Math.random()*700;
+
+
+    if(
+        Math.abs(difference)<.3 &&
+        Math.random()<.7
+    ){
+
+        if(target.type==="player"){
+
+            player.lives--;
+
+            say("YOU LOST A LIFE",800);
+
+            if(player.lives<=0){
+
+                finish(
+                    false,
+                    "You ran out of lives."
+                );
+
+            }else{
+
+                respawn();
+
+            }
+
+        }else{
+
+            object.lives--;
+
+            if(object.lives<=0){
+
+                object.alive=false;
+
+                kills++;
+
+                say("BOT ELIMINATED");
+
+                checkShip();
+
+            }
+
+        }
+
+    }
+
+}
+
+
+/* =========================
+   PLAYER RESPAWN
+========================= */
+
+function respawn(){
+
+    dropping=true;
+
+    player.x=
+        (Math.random()-.5)*100;
+
+    player.z=
+        (Math.random()-.5)*100;
+
+    player.y=55;
+
+    player.fall=0;
+
+}
+
+
+/* =========================
+   SHIP
+========================= */
+
+function checkShip(){
+
+    if(kills>=20 && !ship){
+
+        ship=true;
+
+        shipEnd=
+            performance.now()+
+            30000;
+
+        say(
+            "SHIP ARRIVED!",
+            4000
+        );
+
+    }
+
+}
+
+
+/* =========================
+   END GAME
+========================= */
+
+function finish(win,text){
+
+    over=true;
+
+    document.exitPointerLock?.();
+
+    document.getElementById("mobile")
+        .style.display="none";
+
+    document.getElementById("end")
+        .style.display="flex";
+
+    document.getElementById("endTitle")
+        .textContent=
+        win?"YOU WIN!":"GAME OVER";
+
+    document.getElementById("endText")
+        .textContent=text;
+
+}
+
+
+/* =========================
+   UPDATE
+========================= */
+
+function update(dt){
+
+    if(!started || over){
+        return;
+    }
+
+
+    /* SKYDROP */
+
+    if(dropping){
+
+        player.fall+=18*dt;
+
+        player.y-=player.fall*dt;
+
+
+        for(const bot of bots){
+
+            if(bot.alive && bot.y>1.7){
+
+                bot.y-=35*dt;
+
+            }
+
+        }
+
+
+        if(player.y<=1.7){
+
+            player.y=1.7;
+
+            dropping=false;
+
+            say("FIGHT!");
+
+        }
+
+    }
+
+
+    /* PLAYER MOVEMENT */
+
+    if(!dropping){
+
+        let forward=
+            (keys.KeyW?1:0)-
+            (keys.KeyS?1:0);
+
+        let sideways=
+            (keys.KeyD?1:0)-
+            (keys.KeyA?1:0);
+
+
+        forward-=joyY;
+        sideways+=joyX;
+
+
+        const magnitude=
+            Math.hypot(
+                forward,
+                sideways
+            )||1;
+
+
+        forward/=magnitude;
+        sideways/=magnitude;
+
+
+        const speed=8;
+
+
+        const nx=
+            player.x+
+            (
+                Math.sin(player.angle)*forward+
+                Math.cos(player.angle)*sideways
+            )*speed*dt;
+
+
+        const nz=
+            player.z+
+            (
+                -Math.cos(player.angle)*forward+
+                Math.sin(player.angle)*sideways
+            )*speed*dt;
+
+
+        if(!collides(nx,player.z)){
+            player.x=nx;
+        }
+
+        if(!collides(player.x,nz)){
+            player.z=nz;
+        }
+
+    }
+
+
+    /* BOTS */
+
+    for(const bot of bots){
+
+        if(!bot.alive){
+            continue;
+        }
+
+
+        if(bot.y>1.7){
+
+            bot.y-=35*dt;
+
+        }
+
+
+        if(
+            !dropping &&
+            !ship
+        ){
+
+            const now=performance.now();
+
+
+            if(now>bot.nextThink){
+
+                bot.nextThink=
+                    now+
+                    400+
+                    Math.random()*700;
+
+
+                const possible=
+                    targetsFor(bot)
+                    .filter(t=>
+                        !blocked(
+                            bot.x,
+                            bot.z,
+                            t.object.x,
+                            t.object.z
+                        )
+                    );
+
+
+                if(possible.length){
+
+                    possible.sort(
+                        (a,b)=>
+                        distance(bot,a.object)-
+                        distance(bot,b.object)
+                    );
+
+                    bot.target=
+                        possible[0].object;
+
+                }else{
+
+                    bot.target={
+
+                        x:(Math.random()-.5)*100,
+
+                        z:(Math.random()-.5)*100
+
+                    };
+
+                }
+
+            }
+
+
+            if(bot.target){
+
+                const dx=
+                    bot.target.x-bot.x;
+
+                const dz=
+                    bot.target.z-bot.z;
+
+                const d=
+                    Math.hypot(dx,dz)||1;
+
+
+                if(d>9){
+
+                    const nx=
+                        bot.x+
+                        dx/d*
+                        bot.speed*
+                        dt;
+
+                    const nz=
+                        bot.z+
+                        dz/d*
+                        bot.speed*
+                        dt;
+
+
+                    if(!collides(nx,bot.z)){
+                        bot.x=nx;
+                    }
+
+                    if(!collides(bot.x,nz)){
+                        bot.z=nz;
+                    }
+
+                }
+
+
+                bot.angle=
+                    Math.atan2(dx,dz);
+
+            }
+
+
+            botAttack(bot);
+
+        }
+
+
+        /* RUN TO SHIP */
+
+        if(
+            !dropping &&
+            ship
+        ){
+
+            const dx=-bot.x;
+            const dz=-bot.z;
+
+            const d=
+                Math.hypot(dx,dz)||1;
+
+
+            bot.x+=
+                dx/d*
+                bot.speed*
+                2*
+                dt;
+
+            bot.z+=
+                dz/d*
+                bot.speed*
+                2*
+                dt;
+
+        }
+
+    }
+
+
+    if(shooting){
+        shoot();
+    }
+
+
+    /* SHIP TIMER */
+
+    if(ship){
+
+        const left=
+            Math.max(
+                0,
+                (shipEnd-performance.now())/1000
+            );
+
+
+        document.getElementById("timer")
+            .textContent=
+            "🚢 SHIP: "+
+            left.toFixed(1)+
+            "s";
+
+
+        if(
+            Math.hypot(
+                player.x,
+                player.z
+            )<8
+        ){
+
+            finish(
+                true,
+                "You reached the ship!"
+            );
+
+        }
+
+
+        if(left<=0){
+
+            finish(
+                false,
+                "The ship left before you arrived."
+            );
+
+        }
+
+    }else{
+
+        document.getElementById("timer")
+            .textContent="";
+
+    }
+
+
+    document.getElementById("stats")
+        .innerHTML=
+        `❤️ Lives: ${player.lives}<br>
+         ☠️ Eliminated: ${kills}/20<br>
+         🔫 ${gun.toUpperCase()}`;
+
+}
+
+
+/* =========================
+   RAYCASTER
+========================= */
+
+function castRay(angle){
+
+    const step=.12;
+
+    let distance=0;
+
+    while(distance<100){
+
+        distance+=step;
+
+        const x=
+            player.x+
+            Math.sin(angle)*distance;
+
+        const z=
+            player.z+
+            Math.cos(angle)*distance;
+
+
+        if(
+            Math.abs(x)>arenaSize ||
+            Math.abs(z)>arenaSize
+        ){
+
+            return distance;
+
+        }
+
+
+        for(const w of walls){
+
+            if(
+                Math.abs(x-w.x)<w.w/2 &&
+                Math.abs(z-w.z)<w.w/2
+            ){
+
+                return distance;
+
+            }
+
+        }
+
+    }
+
+    return 100;
+
+}
+
+
+/* =========================
+   DRAW SKY + GROUND
+========================= */
+
+function drawWorld(){
+
+    const horizon=H*.48;
+
+
+    /* SKY */
+
+    const sky=
+        ctx.createLinearGradient(
+            0,0,0,horizon
+        );
+
+    sky.addColorStop(0,"#5ba1d1");
+    sky.addColorStop(1,"#c5e3ef");
+
+    ctx.fillStyle=sky;
+
+    ctx.fillRect(
+        0,
+        0,
+        W,
+        horizon
+    );
+
+
+    /* GROUND */
+
+    const ground=
+        ctx.createLinearGradient(
+            0,
+            horizon,
+            0,
+            H
+        );
+
+    ground.addColorStop(0,"#5e9d4c");
+    ground.addColorStop(1,"#254d28");
+
+    ctx.fillStyle=ground;
+
+    ctx.fillRect(
+        0,
+        horizon,
+        W,
+        H-horizon
+    );
+
+
+    /* FLOOR GRID */
+
+    ctx.strokeStyle="#ffffff18";
+
+    ctx.lineWidth=1;
+
+    for(let i=1;i<18;i++){
+
+        const y=
+            horizon+
+            (i/18)*(H-horizon);
+
+        ctx.beginPath();
+
+        ctx.moveTo(0,y);
+        ctx.lineTo(W,y);
+
+        ctx.stroke();
+
+    }
+
+}
+
+
+/* =========================
+   DRAW WALLS
+========================= */
+
+function drawWalls(){
+
+    const FOV=Math.PI/3;
+
+    const rays=Math.max(
+        120,
+        Math.floor(W/5)
+    );
+
+    const slice=W/rays;
+
+
+    for(let i=0;i<rays;i++){
+
+        const camera=
+            (i/rays-.5)*FOV;
+
+        const angle=
+            player.angle+camera;
+
+
+        let distance=
+            castRay(angle);
+
+
+        distance*=
+            Math.cos(camera);
+
+
+        const wallHeight=
+            Math.min(
+                H*2,
+                350/distance
+            );
+
+
+        const top=
+            H*.48-
+            wallHeight;
+
+
+        /*
+        Simple wall shading
+        */
+
+        const brightness=
+            Math.max(
+                35,
+                150-distance*2
+            );
+
+
+        ctx.fillStyle=
+            `rgb(${brightness},
+                 ${brightness+15},
+                 ${brightness+20})`;
+
+
+        ctx.fillRect(
+            i*slice,
+            top,
+            slice+1,
+            wallHeight
+        );
+
+    }
+
+}
+
+
+/* =========================
+   PROJECT BOT
+========================= */
+
+function projectBot(bot){
+
+    const dx=bot.x-player.x;
+    const dz=bot.z-player.z;
+
+    const distance=
+        Math.hypot(dx,dz);
+
+
+    let angle=
+        Math.atan2(dx,dz)-
+        player.angle;
+
+
+    angle=
+        Math.atan2(
+            Math.sin(angle),
+            Math.cos(angle)
+        );
+
+
+    const FOV=Math.PI/3;
+
+
+    if(
+        Math.abs(angle)>FOV*.65 ||
+        distance<1
+    ){
+
+        return;
+
+    }
+
+
+    const screenX=
+        W/2+
+        angle/FOV*W;
+
+
+    const size=
+        Math.min(
+            H*.8,
+            180/distance
+        );
+
+
+    const groundY=
+        H*.48+
+        size*.65;
+
+
+    /*
+    Bot body
+    */
+
+    ctx.fillStyle=bot.color;
+
+    ctx.fillRect(
+        screenX-size*.28,
+        groundY-size,
+        size*.56,
+        size
+    );
+
+
+    /*
+    Bot head
+    */
+
+    ctx.fillStyle="#ffd0aa";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        screenX,
+        groundY-size*1.18,
+        size*.22,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+
+    /*
+    Health/lives bar
+    */
+
+    ctx.fillStyle="#111";
+
+    ctx.fillRect(
+        screenX-size*.4,
+        groundY-size*1.55,
+        size*.8,
+        7
+    );
+
+
+    ctx.fillStyle="#e33";
+
+    ctx.fillRect(
+        screenX-size*.4,
+        groundY-size*1.55,
+        size*.8*(bot.lives/3),
+        7
+    );
+
+}
+
+
+/* =========================
+   DRAW SHIP
+========================= */
+
+function drawShip(){
+
+    if(!ship){
+        return;
+    }
+
+
+    const dx=-player.x;
+    const dz=-player.z;
+
+    const distance=
+        Math.hypot(dx,dz);
+
+
+    let angle=
+        Math.atan2(dx,dz)-
+        player.angle;
+
+
+    angle=
+        Math.atan2(
+            Math.sin(angle),
+            Math.cos(angle)
+        );
+
+
+    const FOV=Math.PI/3;
+
+
+    if(Math.abs(angle)>FOV){
+        return;
+    }
+
+
+    const x=
+        W/2+
+        angle/FOV*W;
+
+
+    const size=
+        Math.min(
+            H,
+            500/(distance+.1)
+        );
+
+
+    const y=
+        H*.48+
+        size*.35;
+
+
+    ctx.fillStyle="#374151";
+
+    ctx.fillRect(
+        x-size*.7,
+        y-size*.25,
+        size*1.4,
+        size*.5
+    );
+
+
+    ctx.fillStyle="#ef4444";
+
+    ctx.fillRect(
+        x-size*.1,
+        y-size*.9,
+        size*.35,
+        size*.45
+    );
+
+
+    ctx.fillStyle="#d1d5db";
+
+    ctx.fillRect(
+        x-size*.55,
+        y-size*.05,
+        size*1.1,
+        size*.12
+    );
+
+}
+
+
+/* =========================
+   DRAW WEAPON
+========================= */
+
+function drawWeapon(){
+
+    const weaponY=H-85;
+
+    ctx.fillStyle="#151515";
+
+    ctx.fillRect(
+        W/2-45,
+        weaponY,
+        90,
+        85
+    );
+
+
+    ctx.fillStyle="#333";
+
+    ctx.fillRect(
+        W/2-14,
+        weaponY-30,
+        28,
+        65
+    );
+
+
+    ctx.fillStyle="#555";
+
+    ctx.fillRect(
+        W/2-8,
+        weaponY-48,
+        16,
+        45
+    );
+
+
+    if(
+        shooting &&
+        performance.now()-lastShot<80
+    ){
+
+        ctx.fillStyle="#ffd43b";
+
+        ctx.beginPath();
+
+        ctx.moveTo(
+            W/2,
+            weaponY-60
+        );
+
+        ctx.lineTo(
+            W/2-12,
+            weaponY-35
+        );
+
+        ctx.lineTo(
+            W/2+12,
+            weaponY-35
+        );
+
+        ctx.fill();
+
+    }
+
+}
+
+
+/* =========================
+   DRAW
+========================= */
+
+function draw(){
+
+    ctx.clearRect(
+        0,
+        0,
+        W,
+        H
+    );
+
+
+    drawWorld();
+
+    drawWalls();
+
+
+    /*
+    Draw bots from farthest
+    to nearest.
+    */
+
+    const visibleBots=
+        bots
+        .filter(b=>b.alive)
+        .sort(
+            (a,b)=>
+            distance(b,player)-
+            distance(a,player)
+        );
+
+
+    for(const bot of visibleBots){
+
+        drawBotSafe(bot);
+
+    }
+
+
+    drawShip();
+
+    drawWeapon();
+
+
+    if(dropping){
+
+        ctx.fillStyle="white";
+
+        ctx.font=
+            "bold 28px Arial";
+
+        ctx.textAlign="center";
+
+        ctx.fillText(
+            "SKYDIVE!",
+            W/2,
+            H*.28
+        );
+
+    }
+
+}
+
+
+/*
+Don't render bots
+through walls.
+*/
+
+function drawBotSafe(bot){
+
+    if(
+        blocked(
+            player.x,
+            player.z,
+            bot.x,
+            bot.z
+        )
+    ){
+
+        return;
+
+    }
+
+    projectBot(bot);
+
+}
+
+
+/* =========================
+   GAME LOOP
+========================= */
+
+let last=performance.now();
+
+function loop(time){
+
+    const dt=
+        Math.min(
+            .05,
+            (time-last)/1000
+        );
+
+    last=time;
+
+    update(dt);
+
+    draw();
+
+    requestAnimationFrame(loop);
+
+}
+
+requestAnimationFrame(loop);
+
+
+/* =========================
+   MOBILE CONTROLS
+========================= */
+
+const joy=
+    document.getElementById("joy");
+
+const knob=
+    document.getElementById("knob");
+
+
+function setJoy(e){
+
+    const r=
+        joy.getBoundingClientRect();
+
+
+    let x=
+        e.clientX-
+        r.left-
+        r.width/2;
+
+
+    let y=
+        e.clientY-
+        r.top-
+        r.height/2;
+
+
+    const max=43;
+
+
+    const d=
+        Math.hypot(x,y)||1;
+
+
+    if(d>max){
+
+        x=x/d*max;
+        y=y/d*max;
+
+    }
+
+
+    joyX=x/max;
+    joyY=y/max;
+
+
+    knob.style.transform=
+        `translate(${x}px,${y}px)`;
+
+}
+
+
+function resetJoy(){
+
+    joyX=0;
+    joyY=0;
+
+    knob.style.transform=
+        "translate(0,0)";
+
+}
+
+
+joy.addEventListener(
+    "pointerdown",
+    e=>{
+        joy.setPointerCapture(e.pointerId);
+        setJoy(e);
+    }
+);
+
+
+joy.addEventListener(
+    "pointermove",
+    e=>{
+        if(e.buttons){
+            setJoy(e);
+        }
+    }
+);
+
+
+joy.addEventListener(
+    "pointerup",
+    resetJoy
+);
+
+
+joy.addEventListener(
+    "pointercancel",
+    resetJoy
+);
+
+
+/* =========================
+   MOBILE LOOK
+========================= */
+
+const look=
+    document.getElementById("look");
+
+let looking=false;
+let lastLookX=0;
+
+
+look.addEventListener(
+    "pointerdown",
+    e=>{
+
+        looking=true;
+
+        lastLookX=e.clientX;
+
+        look.setPointerCapture(
+            e.pointerId
+        );
+
+    }
+);
+
+
+look.addEventListener(
+    "pointermove",
+    e=>{
+
+        if(!looking){
+            return;
+        }
+
+
+        player.angle+=
+            (e.clientX-lastLookX)*.007;
+
+
+        lastLookX=e.clientX;
+
+    }
+);
+
+
+look.addEventListener(
+    "pointerup",
+    ()=>{
+        looking=false;
+    }
+);
+
+
+look.addEventListener(
+    "pointercancel",
+    ()=>{
+        looking=false;
+    }
+);
+
+
+/* =========================
+   MOBILE FIRE
+========================= */
+
+const fire=
+    document.getElementById("fire");
+
+
+fire.addEventListener(
+    "pointerdown",
+    e=>{
+
+        e.preventDefault();
+
+        shooting=true;
+
+    }
+);
+
+
+fire.addEventListener(
+    "pointerup",
+    ()=>{
+        shooting=false;
+    }
+);
+
+
+fire.addEventListener(
+    "pointercancel",
+    ()=>{
+        shooting=false;
+    }
+);
+
+</script>
+
+</body>
+</html>
