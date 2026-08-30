@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Skyfall Arena 3D</title>
+
+<style>
+html,body{
+    margin:0;
+    padding:0;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#78b7df;
+    font-family:Arial,sans-serif;
+    touch-action:none;
+}
+
+#game{
+    position:fixed;
+    inset:0;
+}
+
+#lobby{
+    position:fixed;
+    inset:0;
+    z-index:10;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    color:white;
+    text-align:center;
+    background:linear-gradient(#194b78,#071526);
+}
+
+#lobby h1{
+    font-size:52px;
+    margin:0 0 10px;
+}
+
+#lobby p{
+    font-size:18px;
+    margin-bottom:25px;
+}
+
+button{
+    padding:14px 25px;
+    margin:6px;
+    border:2px solid white;
+    border-radius:10px;
+    background:#222;
+    color:white;
+    font-size:18px;
+    cursor:pointer;
+}
+
+button.selected{
+    background:#287be8;
+}
+
+#start{
+    background:#16a34a;
+    margin-top:20px;
+}
+
+#hud{
+    display:none;
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:5;
+    color:white;
+    text-shadow:2px 2px 4px black;
+}
+
+#stats{
+    position:absolute;
+    left:15px;
+    top:15px;
+    font-size:20px;
+    line-height:1.5;
+}
+
+#message{
+    position:absolute;
+    top:15%;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:32px;
+    font-weight:bold;
+}
+
+#crosshair{
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%,-50%);
+    width:20px;
+    height:20px;
+}
+
+#crosshair:before,
+#crosshair:after{
+    content:"";
+    position:absolute;
+    background:white;
+}
+
+#crosshair:before{
+    width:20px;
+    height:2px;
+    top:9px;
+}
+
+#crosshair:after{
+    width:2px;
+    height:20px;
+    left:9px;
+}
+
+#help{
+    position:absolute;
+    bottom:15px;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:14px;
+}
+
+#mobile{
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:8;
+    pointer-events:none;
+}
+
+#joystick{
+    position:absolute;
+    left:25px;
+    bottom:25px;
+    width:120px;
+    height:120px;
+    border:3px solid #ffffff88;
+    border-radius:50%;
+    background:#0004;
+    pointer-events:auto;
+}
+
+#knob{
+    position:absolute;
+    width:48px;
+    height:48px;
+    left:36px;
+    top:36px;
+    border-radius:50%;
+    background:#ffffffaa;
+}
+
+#look{
+    position:absolute;
+    right:0;
+    top:0;
+    width:65%;
+    height:75%;
+    pointer-events:auto;
+}
+
+#fire{
+    position:absolute;
+    right:25px;
+    bottom:35px;
+    width:90px;
+    height:90px;
+    border-radius:50%;
+    background:#e33b3baa;
+    pointer-events:auto;
+}
+
+@media(pointer:coarse){
+    #mobile{
+        display:block;
+    }
+
+    #help{
+        display:none;
+    }
+}
+</style>
+
+</head>
+
+<body>
+
+<div id="game"></div>
+
+<div id="lobby">
+
+```
+<h1>SKYFALL ARENA</h1>
+
+<p>3D Battle Arena</p>
+
+<div>
+    <button class="gun selected" data-gun="Rifle">
+        RIFLE
+    </button>
+
+    <button class="gun" data-gun="Shotgun">
+        SHOTGUN
+    </button>
+
+    <button class="gun" data-gun="SMG">
+        SMG
+    </button>
+</div>
+
+<button id="start">
+    DROP IN
+</button>
+```
+
+</div>
+
+<div id="hud">
+
+```
+<div id="stats">
+    ❤️ Lives: 3<br>
+    ☠️ Eliminated: 0/20<br>
+    🔫 RIFLE
+</div>
+
+<div id="message">
+</div>
+
+<div id="crosshair">
+</div>
+
+<div id="help">
+    WASD = Move • Mouse = Look • Click = Shoot
+</div>
+```
+
+</div>
+
+<div id="mobile">
+
+```
+<div id="joystick">
+    <div id="knob"></div>
+</div>
+
+<div id="look">
+</div>
+
+<button id="fire">
+    FIRE
+</button>
+```
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+<script>
+
+"use strict";
+
+
+/* =========================
+   BASIC THREE.JS SETUP
+========================= */
+
+const scene = new THREE.Scene();
+
+scene.background =
+    new THREE.Color(0x78b7df);
+
+scene.fog =
+    new THREE.Fog(
+        0x78b7df,
+        60,
+        180
+    );
+
+
+const camera =
+    new THREE.PerspectiveCamera(
+        75,
+        window.innerWidth /
+        window.innerHeight,
+        0.1,
+        300
+    );
+
+
+const renderer =
+    new THREE.WebGLRenderer({
+        antialias:true
+    });
+
+renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+);
+
+renderer.setPixelRatio(
+    Math.min(
+        window.devicePixelRatio,
+        2
+    )
+);
+
+document
+    .getElementById("game")
+    .appendChild(
+        renderer.domElement
+    );
+
+
+/* =========================
+   LIGHT
+========================= */
+
+const light =
+    new THREE.HemisphereLight(
+        0xffffff,
+        0x385c32,
+        2
+    );
+
+scene.add(light);
+
+
+const sun =
+    new THREE.DirectionalLight(
+        0xffffff,
+        2
+    );
+
+sun.position.set(
+    50,
+    80,
+    30
+);
+
+scene.add(sun);
+
+
+/* =========================
+   GROUND
+========================= */
+
+const ground =
+    new THREE.Mesh(
+        new THREE.PlaneGeometry(
+            200,
+            200
+        ),
+        new THREE.MeshStandardMaterial({
+            color:0x4f9347
+        })
+    );
+
+ground.rotation.x =
+    -Math.PI / 2;
+
+scene.add(ground);
+
+
+/* =========================
+   ARENA CIRCLE
+========================= */
+
+const arena =
+    new THREE.Mesh(
+        new THREE.RingGeometry(
+            87,
+            90,
+            64
+        ),
+        new THREE.MeshBasicMaterial({
+            color:0x9cff76,
+            side:THREE.DoubleSide
+        })
+    );
+
+arena.rotation.x =
+    -Math.PI / 2;
+
+arena.position.y=.03;
+
+scene.add(arena);
+
+
+/* =========================
+   BUILDINGS
+========================= */
+
+const buildings=[];
+
+
+function addBuilding(x,z,w,d,h){
+
+    const building =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                w,
+                h,
+                d
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0x68727c
+            })
+        );
+
+    building.position.set(
+        x,
+        h/2,
+        z
+    );
+
+    scene.add(building);
+
+    buildings.push({
+        x:x,
+        z:z,
+        w:w,
+        d:d
+    });
+
+}
+
+
+/* Make a simple city */
+
+addBuilding(-25,-25,12,12,12);
+addBuilding(10,-30,16,10,8);
+addBuilding(35,-15,10,14,15);
+
+addBuilding(-40,5,14,10,7);
+addBuilding(20,5,12,15,11);
+addBuilding(45,20,14,12,9);
+
+addBuilding(-30,30,16,12,14);
+addBuilding(5,35,10,16,8);
+addBuilding(35,40,15,10,13);
+
+
+/* =========================
+   PLAYER
+========================= */
+
+const player={
+    x:0,
+    y:1.7,
+    z:45,
+
+    yaw:0,
+    pitch:0,
+
+    lives:3,
+
+    falling:true
+};
+
+
+camera.position.set(
+    player.x,
+    40,
+    player.z
+);
+
+
+/* =========================
+   BOTS
+========================= */
+
+const bots=[];
+
+
+function createBot(x,z){
+
+    const group =
+        new THREE.Group();
+
+
+    const body =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                1,
+                1.5,
+                .7
+            ),
+            new THREE.MeshStandardMaterial({
+                color:
+                    new THREE.Color(
+                        Math.random(),
+                        .3+
+                        Math.random()*.5,
+                        .4+
+                        Math.random()*.5
+                    )
+            })
+        );
+
+    body.position.y=.9;
+
+    group.add(body);
+
+
+    const head =
+        new THREE.Mesh(
+            new THREE.SphereGeometry(
+                .4,
+                16,
+                12
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0xffc39b
+            })
+        );
+
+    head.position.y=1.9;
+
+    group.add(head);
+
+
+    group.position.set(
+        x,
+        40+Math.random()*25,
+        z
+    );
+
+    scene.add(group);
+
+
+    return{
+        mesh:group,
+        x:x,
+        z:z,
+        y:group.position.y,
+        alive:true,
+        lives:3,
+        speed:
+            1.5+
+            Math.random()*2,
+        angle:
+            Math.random()*Math.PI*2,
+        nextMove:0
+    };
+
+}
+
+
+/* Create 20 bots */
+
+for(let i=0;i<20;i++){
+
+    const angle =
+        i *
+        Math.PI*2/20;
+
+    const radius =
+        25+
+        Math.random()*35;
+
+    bots.push(
+        createBot(
+            Math.cos(angle)*radius,
+            Math.sin(angle)*radius
+        )
+    );
+
+}
+
+
+/* =========================
+   CONTROLS
+========================= */
+
+const keys={};
+
+let shooting=false;
+
+let selectedGun="Rifle";
+
+
+window.addEventListener(
+    "keydown",
+    e=>{
+        keys[e.code]=true;
+    }
+);
+
+window.addEventListener(
+    "keyup",
+    e=>{
+        keys[e.code]=false;
+    }
+);
+
+
+/* Mouse */
+
+window.addEventListener(
+    "mousemove",
+    e=>{
+
+        if(
+            document.pointerLockElement ===
+            renderer.domElement
+        ){
+
+            player.yaw -=
+                e.movementX*.0025;
+
+            player.pitch -=
+                e.movementY*.0025;
+
+            player.pitch =
+                Math.max(
+                    -1.4,
+                    Math.min(
+                        1.4,
+                        player.pitch
+                    )
+                );
+
+        }
+
+    }
+);
+
+
+renderer.domElement.addEventListener(
+    "click",
+    ()=>{
+
+        if(started){
+
+            renderer.domElement
+                .requestPointerLock?.();
+
+        }
+
+    }
+);
+
+
+window.addEventListener(
+    "mousedown",
+    ()=>{
+        shooting=true;
+    }
+);
+
+
+window.addEventListener(
+    "mouseup",
+    ()=>{
+        shooting=false;
+    }
+);
+
+
+/* =========================
+   GUN SELECTION
+========================= */
+
+document
+    .querySelectorAll(".gun")
+    .forEach(button=>{
+
+        button.addEventListener(
+            "click",
+            ()=>{
+
+                document
+                    .querySelectorAll(".gun")
+                    .forEach(
+                        b=>
+                        b.classList
+                        .remove("selected")
+                    );
+
+                button.classList
+                    .add("selected");
+
+                selectedGun=
+                    button.dataset.gun;
+
+                updateHUD();
+
+            }
+        );
+
+    });
+
+
+/* =========================
+   START GAME
+========================= */
+
+let started=false;
+
+document
+    .getElementById("start")
+    .addEventListener(
+        "click",
+        ()=>{
+
+            started=true;
+
+            document
+                .getElementById("lobby")
+                .style.display="none";
+
+            document
+                .getElementById("hud")
+                .style.display="block";
+
+
+            player.y=45;
+
+            player.falling=true;
+
+            showMessage(
+                "SKYDIVE!",
+                2000
+            );
+
+
+            if(
+                window.matchMedia(
+                    "(pointer:fine)"
+                ).matches
+            ){
+
+                renderer
+                    .domElement
+                    .requestPointerLock?.();
+
+            }
+
+        }
+    );
+
+
+/* =========================
+   MESSAGE
+========================= */
+
+function showMessage(text,time){
+
+    const msg =
+        document.getElementById(
+            "message"
+        );
+
+    msg.textContent=text;
+
+    setTimeout(
+        ()=>{
+            if(msg.textContent===text){
+                msg.textContent="";
+            }
+        },
+        time
+    );
+
+}
+
+
+/* =========================
+   COLLISION
+========================= */
+
+function isBlocked(x,z){
+
+    if(
+        Math.abs(x)>87 ||
+        Math.abs(z)>87
+    ){
+        return true;
+    }
+
+
+    for(
+        const b of buildings
+    ){
+
+        if(
+            Math.abs(x-b.x)<
+                b.w/2+1 &&
+            Math.abs(z-b.z)<
+                b.d/2+1
+        ){
+
+            return true;
+
+        }
+
+    }
+
+
+    return false;
+
+}
+
+
+/* =========================
+   PLAYER MOVEMENT
+========================= */
+
+let joyX=0;
+let joyY=0;
+
+
+function updatePlayer(dt){
+
+    if(player.falling){
+
+        player.y -=
+            20*dt;
+
+        if(player.y<=1.7){
+
+            player.y=1.7;
+
+            player.falling=false;
+
+            showMessage(
+                "FIGHT!",
+                1200
+            );
+
+        }
+
+        return;
+
+    }
+
+
+    let forward=0;
+    let side=0;
+
+
+    if(keys.KeyW)
+        forward+=1;
+
+    if(keys.KeyS)
+        forward-=1;
+
+    if(keys.KeyD)
+        side+=1;
+
+    if(keys.KeyA)
+        side-=1;
+
+
+    forward-=joyY;
+    side+=joyX;
+
+
+    const length=
+        Math.hypot(
+            forward,
+            side
+        )||1;
+
+
+    forward/=length;
+    side/=length;
+
+
+    const speed=8;
+
+
+    const nx =
+        player.x+
+        (
+            Math.sin(player.yaw)*
+            forward+
+            Math.cos(player.yaw)*
+            side
+        )*
+        speed*
+        dt;
+
+
+    const nz =
+        player.z+
+        (
+            -Math.cos(player.yaw)*
+            forward+
+            Math.sin(player.yaw)*
+            side
+        )*
+        speed*
+        dt;
+
+
+    if(!isBlocked(nx,player.z))
+        player.x=nx;
+
+    if(!isBlocked(player.x,nz))
+        player.z=nz;
+
+}
+
+
+/* =========================
+   BOT MOVEMENT
+========================= */
+
+function updateBots(dt){
+
+    for(
+        const bot of bots
+    ){
+
+        if(!bot.alive)
+            continue;
+
+
+        if(bot.y>1){
+
+            bot.y-=
+                20*dt;
+
+            bot.mesh.position.y=
+                bot.y;
+
+            continue;
+
+        }
+
+
+        const now=
+            performance.now();
+
+
+        if(now>bot.nextMove){
+
+            bot.nextMove=
+                now+
+                1000+
+                Math.random()*1500;
+
+
+            bot.angle=
+                Math.random()*
+                Math.PI*2;
+
+        }
+
+
+        const nx =
+            bot.x+
+            Math.sin(bot.angle)*
+            bot.speed*
+            dt;
+
+
+        const nz =
+            bot.z+
+            Math.cos(bot.angle)*
+            bot.speed*
+            dt;
+
+
+        if(!isBlocked(nx,bot.z))
+            bot.x=nx;
+
+        if(!isBlocked(bot.x,nz))
+            bot.z=nz;
+
+
+        if(
+            Math.abs(bot.x)>82 ||
+            Math.abs(bot.z)>82
+        ){
+
+            bot.angle+=Math.PI;
+
+        }
+
+
+        bot.mesh.position.x=
+            bot.x;
+
+        bot.mesh.position.z=
+            bot.z;
+
+        bot.mesh.rotation.y=
+            bot.angle;
+
+    }
+
+}
+
+
+/* =========================
+   SHOOTING
+========================= */
+
+let lastShot=0;
+
+
+function shoot(){
+
+    if(
+        !started ||
+        player.falling
+    ){
+        return;
+    }
+
+
+    const now=
+        performance.now();
+
+
+    let rate=180;
+
+
+    if(selectedGun==="SMG")
+        rate=85;
+
+    if(selectedGun==="Shotgun")
+        rate=650;
+
+
+    if(now-lastShot<rate)
+        return;
+
+
+    lastShot=now;
+
+
+    const direction =
+        new THREE.Vector3();
+
+
+    camera.getWorldDirection(
+        direction
+    );
+
+
+    const ray =
+        new THREE.Raycaster(
+            camera.position,
+            direction,
+            0,
+            70
+        );
+
+
+    const objects=[];
+
+
+    for(
+        const bot of bots
+    ){
+
+        if(bot.alive){
+
+            objects.push(
+                bot.mesh
+            );
+
+        }
+
+    }
+
+
+    const hits=
+        ray.intersectObjects(
+            objects,
+            true
+        );
+
+
+    if(hits.length){
+
+        const hit=
+            hits[0].object;
+
+
+        for(
+            const bot of bots
+        ){
+
+            if(
+                bot.alive &&
+                (
+                    hit===bot.mesh ||
+                    bot.mesh.children
+                    .includes(hit)
+                )
+            ){
+
+                let damage=20;
+
+                if(
+                    selectedGun===
+                    "SMG"
+                )
+                    damage=12;
+
+                if(
+                    selectedGun===
+                    "Shotgun"
+                )
+                    damage=13;
+
+
+                bot.lives-=damage;
+
+
+                if(bot.lives<=0){
+
+                    bot.alive=false;
+
+                    bot.mesh.visible=false;
+
+                    eliminations++;
+
+                    showMessage(
+                        "BOT ELIMINATED",
+                        800
+                    );
+
+                }
+
+                break;
+
+            }
+
+        }
+
+    }
+
+}
+
+
+/* =========================
+   HUD
+========================= */
+
+let eliminations=0;
+
+
+function updateHUD(){
+
+    document
+        .getElementById("stats")
+        .innerHTML=
+        "❤️ Lives: "+
+        player.lives+
+        "<br>☠️ Eliminated: "+
+        eliminations+
+        "/20"+
+        "<br>🔫 "+
+        selectedGun.toUpperCase();
+
+}
+
+
+/* =========================
+   MOBILE CONTROLS
+========================= */
+
+const joystick=
+    document.getElementById(
+        "joystick"
+    );
+
+const knob=
+    document.getElementById(
+        "knob"
+    );
+
+
+function moveJoystick(e){
+
+    const r=
+        joystick.getBoundingClientRect();
+
+
+    let x=
+        e.clientX-
+        r.left-
+        r.width/2;
+
+
+    let y=
+        e.clientY-
+        r.top-
+        r.height/2;
+
+
+    const max=42;
+
+    const d=
+        Math.hypot(x,y)||1;
+
+
+    if(d>max){
+
+        x=x/d*max;
+        y=y/d*max;
+
+    }
+
+
+    joyX=x/max;
+    joyY=y/max;
+
+
+    knob.style.transform=
+        `translate(${x}px,${y}px)`;
+
+}
+
+
+function resetJoystick(){
+
+    joyX=0;
+    joyY=0;
+
+    knob.style.transform=
+        "translate(0,0)";
+
+}
+
+
+joystick.addEventListener(
+    "pointerdown",
+    e=>{
+
+        joystick.setPointerCapture(
+            e.pointerId
+        );
+
+        moveJoystick(e);
+
+    }
+);
+
+
+joystick.addEventListener(
+    "pointermove",
+    e=>{
+
+        if(e.buttons)
+            moveJoystick(e);
+
+    }
+);
+
+
+joystick.addEventListener(
+    "pointerup",
+    resetJoystick
+);
+
+joystick.addEventListener(
+    "pointercancel",
+    resetJoystick
+);
+
+
+/* Mobile look */
+
+const look=
+    document.getElementById(
+        "look"
+    );
+
+let looking=false;
+
+let lookX=0;
+let lookY=0;
+
+
+look.addEventListener(
+    "pointerdown",
+    e=>{
+
+        looking=true;
+
+        lookX=e.clientX;
+        lookY=e.clientY;
+
+        look.setPointerCapture(
+            e.pointerId
+        );
+
+    }
+);
+
+
+look.addEventListener(
+    "pointermove",
+    e=>{
+
+        if(!looking)
+            return;
+
+
+        player.yaw-=
+            (e.clientX-lookX)*.006;
+
+
+        player.pitch-=
+            (e.clientY-lookY)*.006;
+
+
+        player.pitch=
+            Math.max(
+                -1.4,
+                Math.min(
+                    1.4,
+                    player.pitch
+                )
+            );
+
+
+        lookX=e.clientX;
+        lookY=e.clientY;
+
+    }
+);
+
+
+look.addEventListener(
+    "pointerup",
+    ()=>{
+        looking=false;
+    }
+);
+
+
+look.addEventListener(
+    "pointercancel",
+    ()=>{
+        looking=false;
+    }
+);
+
+
+/* Mobile fire */
+
+document
+    .getElementById("fire")
+    .addEventListener(
+        "pointerdown",
+        e=>{
+            e.preventDefault();
+            shooting=true;
+        }
+    );
+
+
+document
+    .getElementById("fire")
+    .addEventListener(
+        "pointerup",
+        ()=>{
+            shooting=false;
+        }
+    );
+
+
+document
+    .getElementById("fire")
+    .addEventListener(
+        "pointercancel",
+        ()=>{
+            shooting=false;
+        }
+    );
+
+
+/* =========================
+   MAIN LOOP
+========================= */
+
+let lastTime=
+    performance.now();
+
+
+function loop(time){
+
+    requestAnimationFrame(loop);
+
+
+    const dt=
+        Math.min(
+            .05,
+            (time-lastTime)/1000
+        );
+
+
+    lastTime=time;
+
+
+    if(started){
+
+        updatePlayer(dt);
+
+        updateBots(dt);
+
+        if(shooting)
+            shoot();
+
+
+        camera.position.set(
+            player.x,
+            player.y,
+            player.z
+        );
+
+
+        camera.rotation.order=
+            "YXZ";
+
+
+        camera.rotation.y=
+            player.yaw;
+
+        camera.rotation.x=
+            player.pitch;
+
+
+        updateHUD();
+
+    }
+
+
+    renderer.render(
+        scene,
+        camera
+    );
+
+}
+
+
+requestAnimationFrame(loop);
+
+
+/* =========================
+   RESIZE
+========================= */
+
+window.addEventListener(
+    "resize",
+    ()=>{
+
+        camera.aspect=
+            window.innerWidth/
+            window.innerHeight;
+
+        camera.updateProjectionMatrix();
+
+        renderer.setSize(
+            window.innerWidth,
+            window.innerHeight
+        );
+
+    }
+);
+
+</script>
+
+</body>
+</html>
